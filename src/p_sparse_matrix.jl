@@ -722,6 +722,49 @@ function LinearAlgebra.fillstored!(a::AbstractSplitMatrix,v)
     a
 end
 
+# Conversion to a sparse matrix in local numbering (all four blocks), in O(nnz).
+# Without these methods, convert falls back to the generic (dense) AbstractMatrix ones.
+function Base.convert(::Type{SparseMatrixCSC{Tv,Ti}},a::AbstractSplitMatrix) where {Tv,Ti}
+    I,J,V = split_matrix_to_coo(a,Tv,Ti)
+    m,n = size(a)
+    compresscoo(SparseMatrixCSC{Tv,Ti},I,J,V,m,n)
+end
+
+function Base.convert(::Type{SparseMatrixCSR{Bi,Tv,Ti}},a::AbstractSplitMatrix) where {Bi,Tv,Ti}
+    I,J,V = split_matrix_to_coo(a,Tv,Ti)
+    m,n = size(a)
+    compresscoo(SparseMatrixCSR{Bi,Tv,Ti},I,J,V,m,n)
+end
+
+# COO triplets of a split matrix, in local numbering
+function split_matrix_to_coo(a::AbstractSplitMatrix,::Type{Tv},::Type{Ti}) where {Tv,Ti}
+    blocks = a.blocks
+    n_own_rows, n_own_cols = size(blocks.own_own)
+    # row_permutation[i] is the (own, then ghost) position of local row i: invert it
+    block_to_local_row = invperm(a.row_permutation)
+    block_to_local_col = invperm(a.col_permutation)
+    n = nnz(blocks.own_own) + nnz(blocks.own_ghost) + nnz(blocks.ghost_own) + nnz(blocks.ghost_ghost)
+    I = Vector{Ti}(undef,n)
+    J = Vector{Ti}(undef,n)
+    V = Vector{Tv}(undef,n)
+    function fill_block!(k,block,row_offset,col_offset)
+        for (i,j,v) in nziterator(block)
+            k += 1
+            I[k] = block_to_local_row[i+row_offset]
+            J[k] = block_to_local_col[j+col_offset]
+            V[k] = v
+        end
+        k
+    end
+    k = 0
+    k = fill_block!(k,blocks.own_own,0,0)
+    k = fill_block!(k,blocks.own_ghost,0,n_own_cols)
+    k = fill_block!(k,blocks.ghost_own,n_own_rows,0)
+    k = fill_block!(k,blocks.ghost_ghost,n_own_rows,n_own_cols)
+    @assert k == n
+    I,J,V
+end
+
 function Base.:*(a::Number,b::AbstractSplitMatrix)
     own_own = a*b.blocks.own_own
     own_ghost = a*b.blocks.own_ghost
