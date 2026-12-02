@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- `convert(::Type{SparseMatrixCSC{Tv,Ti}},a)` and `convert(::Type{SparseMatrixCSR{Bi,Tv,Ti}},a)` for `AbstractSplitMatrix`. They build the local sparse matrix (all four blocks, in local numbering) in O(nnz), instead of falling back to the generic dense conversion.
+
 ## [0.5.14] - 2025-09-04
 
 - Added compile-time preference to choose the algorithm used within `default_rcv_ids`.

@@ -4,6 +4,7 @@ using LinearAlgebra
 using Random
 using Distances
 using SparseArrays
+using SparseMatricesCSR
 using IterativeSolvers
 
 function p_sparse_matrix_tests(distribute)
@@ -534,4 +535,42 @@ function p_sparse_matrix_tests(distribute)
     B = LinearAlgebra.I-A
 
     @test isa(renumber(A),PSparseMatrix)
+
+    # Conversion of split matrices to sparse matrices
+
+    sparse_types = (
+        SparseMatrixCSC{Float64,Int},
+        SparseMatrixCSC{Float64,Int32},
+        SparseMatrixCSR{0,Float64,Int32},
+        SparseMatrixCSR{1,Float64,Int})
+    function test_split_to_sparse(a)
+        a_dense = Matrix(a) # Reference, through getindex
+        for T in sparse_types
+            b = convert(T,a)
+            @test b isa T
+            @test b == a_dense
+        end
+    end
+
+    # Split matrices built by psparse: assembled, and sub-assembled (with ghost rows)
+    np = 4
+    rank = distribute(LinearIndices((np,)))
+    I,J,V,rows,cols = laplacian_fem((10,10),(2,2),rank)
+    A = psparse(I,J,V,rows,cols) |> fetch
+    foreach(test_split_to_sparse,partition(A))
+    I,J,V,rows,cols = laplacian_fem((10,10),(2,2),rank)
+    A = psparse(I,J,V,rows,cols;assemble=false) |> fetch
+    foreach(test_split_to_sparse,partition(A))
+
+    # Non-identity row/col permutations (GenericSplitMatrix), and CSR blocks
+    oo = sparse([1,2,3,3],[1,2,1,3],[1.0,2.0,3.0,4.0],3,3)
+    og = sparse([1,3],[2,1],[5.0,6.0],3,2)
+    go = sparse([2],[3],[7.0],2,3)
+    gg = sparse([1,2],[1,2],[8.0,9.0],2,2)
+    a = PartitionedArrays.split_matrix(oo,og,go,gg,[4,1,5,2,3],[2,5,1,4,3])
+    @test a isa PartitionedArrays.GenericSplitMatrix
+    test_split_to_sparse(a)
+    csr(b) = convert(SparseMatrixCSR{1,Float64,Int},b)
+    a = PartitionedArrays.split_matrix(csr(oo),csr(og),csr(go),csr(gg),1:5,1:5)
+    test_split_to_sparse(a)
 end
