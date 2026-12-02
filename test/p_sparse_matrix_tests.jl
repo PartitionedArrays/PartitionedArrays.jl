@@ -534,4 +534,54 @@ function p_sparse_matrix_tests(distribute)
     B = LinearAlgebra.I-A
 
     @test isa(renumber(A),PSparseMatrix)
+
+    # Regression tests for the conversion to split format
+
+    # Compares two local matrices entry by entry
+    same_entries(a,b) = size(a) == size(b) && all(a[i,j] == b[i,j] for i in axes(a,1), j in axes(a,2))
+
+    np = 4
+    rank = distribute(LinearIndices((np,)))
+
+    # Ghost rows with own_length(rows) != own_length(cols): ghost_own entries of the
+    # sub-assembled matrix that psparse splits before assembling.
+    rows = uniform_partition(rank,np,2*np) # 2 own rows per part
+    cols = uniform_partition(rank,np,3*np) # 3 own cols per part
+    # Each part adds an own entry, and an entry in a row owned by the next part
+    # and a column owned by itself (a ghost_own entry).
+    coo(r) = ([2*r-1,mod1(2*r+1,2*np)],[3*r-2,3*r-2],[Float64(r),Float64(10*r)])
+    I_seq = reduce(vcat,[coo(r)[1] for r in 1:np])
+    J_seq = reduce(vcat,[coo(r)[2] for r in 1:np])
+    V_seq = reduce(vcat,[coo(r)[3] for r in 1:np])
+    A_seq = sparse(I_seq,J_seq,V_seq,2*np,3*np)
+    for split in (false,true)
+        I,J,V = map(coo,rank) |> tuple_of_arrays
+        A = psparse(I,J,V,rows,cols;split_format=split) |> fetch
+        @test centralize(A) == A_seq
+    end
+
+    # Local indices that are not own-first (permuted), with ghost_ghost entries
+    ids = uniform_partition(rank,(np,),(2*np,),(true,)) # [ghost,own,own,ghost] on interior parts
+    local_values = map(ids) do ids
+        n = local_length(ids)
+        sparse(collect(1:n),collect(1:n),collect(1.0:n),n,n)
+    end
+    A = PSparseMatrix(local_values,ids,ids,false)
+    B = split_format(A)
+    map(partition(B),partition(A)) do b,a
+        @test same_entries(b,a)
+    end
+
+    # copyto! between split matrices
+    I,_,V = map(coo,rank) |> tuple_of_arrays
+    A = psparse(I,map(copy,I),V,rows,rows) |> fetch
+    map(partition(A)) do a
+        b = copy(a)
+        blocks = b.blocks
+        foreach((blocks.own_own,blocks.own_ghost,blocks.ghost_own,blocks.ghost_ghost)) do block
+            fill!(nonzeros(block),0)
+        end
+        copyto!(b,a)
+        @test same_entries(b,a)
+    end
 end
