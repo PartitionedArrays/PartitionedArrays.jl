@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `consistent(A::PSparseMatrix,rows;reuse)` and `consistent!(B,A,cache)` for non-split local matrices (e.g. `SparseMatrixCSC`, `SparseMatrixCSR`).
 
+### Fixed
+
+- Type instabilities in `consistent(A::PSparseMatrix,rows)` for split matrices.
+
 ## [0.5.14] - 2025-09-04
 
 - Added compile-time preference to choose the algorithm used within `default_rcv_ids`.

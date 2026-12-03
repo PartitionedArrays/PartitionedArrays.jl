@@ -2161,6 +2161,7 @@ function psparse_consistent_impl(
     reuse=Val(false))
 
     function setup_snd(A,parts_snd,lids_snd,rows_co,cols_fa)
+        local I_snd, J_snd, V_snd, cache_snd # needed to avoid type instability due to captured variables
         own_to_local_row = own_to_local(rows_co)
         own_to_global_row = own_to_global(rows_co)
         own_to_global_col = own_to_global(cols_fa)
@@ -2236,6 +2237,7 @@ function psparse_consistent_impl(
         cache_rcv
     end
     function finalize(A,cache_snd,cache_rcv,rows_co,cols_fa,cols_co)
+        local V_snd, parts_snd, parts_rcv # needed to avoid type instability due to captured variables
         I_rcv_data = cache_rcv.I_rcv.data
         J_rcv_data = cache_rcv.J_rcv.data
         V_rcv_data = cache_rcv.V_rcv.data
@@ -2368,6 +2370,7 @@ function psparse_consistent_impl(
     reuse=Val(false)
 )
     function setup_snd(A,parts_snd,lids_snd,rows_fa,rows_co,cols_fa)
+        local I_snd, J_snd, V_snd # needed to avoid type instability due to captured variables
         # For each own row, the parts that have it as a ghost
         local_to_own_row_co = local_to_own(rows_co)
         own_to_ps_ptrs = zeros(Int32,own_length(rows_co)+1)
@@ -2421,6 +2424,7 @@ function psparse_consistent_impl(
         (;parts_snd,I_snd,J_snd,V_snd,k_snd)
     end
     function finalize(A,cache_snd,parts_rcv,I_rcv,J_rcv,V_rcv,rows_fa,rows_co,cols_co)
+        local parts_snd, V_snd # needed to avoid type instability due to captured variables
         # Coo triplets of B: the nonzeros of A, then the received ones.
         # The ghost rows of A get row id 0, and are skipped by sparse_matrix.
         # The local col ids of A are still valid in cols_co, since union_ghost
