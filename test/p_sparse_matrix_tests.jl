@@ -194,6 +194,19 @@ function p_sparse_matrix_tests(distribute)
     A_co,cache = consistent(A_fa,rows_co;reuse=true) |> fetch
     consistent!(A_co,A_fa,cache) |> wait
 
+    # consistent onto rows with ghosts in a permuted (not own-first) local numbering
+    rows_co = uniform_partition(parts,(np,),(n,),(true,))
+    A_seq = centralize(A_fa)
+    A_co = consistent(A_fa,rows_co) |> fetch
+    map(partition(A_co),partition(axes(A_co,1)),partition(axes(A_co,2))) do a,rows,cols
+        @test a == A_seq[local_to_global(rows),local_to_global(cols)]
+    end
+    A_co,cache = consistent(A_fa,rows_co;reuse=true) |> fetch
+    consistent!(A_co,A_fa,cache) |> wait
+    map(partition(A_co),partition(axes(A_co,1)),partition(axes(A_co,2))) do a,rows,cols
+        @test a == A_seq[local_to_global(rows),local_to_global(cols)]
+    end
+
     copy_I = deepcopy(I)
     copy_J = deepcopy(J)
     copy_V = deepcopy(V)
