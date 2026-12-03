@@ -4,7 +4,43 @@ using LinearAlgebra
 using Random
 using Distances
 using SparseArrays
+using SparseMatricesCSR
 using IterativeSolvers
+
+# Helpers for the tests of consistent with non-split local matrices
+
+# Every local row of B (own and ghost) is the matching row of the global matrix A_seq
+function test_rows_match_global(B,A_seq)
+    map(partition(B),partition(axes(B,1)),partition(axes(B,2))) do b,rows,cols
+        i,j,v = findnz(b)
+        b_global = sparse(i,local_to_global(cols)[j],v,size(b,1),size(A_seq,2))
+        @test b_global == A_seq[local_to_global(rows),:]
+    end
+end
+
+# Changes the values of A, not its sparsity pattern
+function change_values!(A)
+    map(a -> nonzeros(a) .= 2 .* nonzeros(a) .+ 1, partition(A))
+    A
+end
+
+# B = consistent(A,rows_co), then the reuse path after changing the values of A
+function test_consistent(A,rows_co)
+    B = consistent(A,rows_co) |> fetch
+    @test B.assembled
+    @test partition(axes(B,1)) === rows_co
+    @test PartitionedArrays.matching_own_indices(axes(B,2),axes(A,2))
+    test_rows_match_global(B,centralize(A))
+    B,cache = consistent(A,rows_co;reuse=true) |> fetch
+    change_values!(A)
+    consistent!(B,A,cache) |> wait
+    test_rows_match_global(B,centralize(A))
+    C = consistent(A,rows_co) |> fetch
+    @test PartitionedArrays.matching_local_indices(axes(B,2),axes(C,2))
+    map((b,c) -> @test(b == c),partition(B),partition(C))
+    consistent!(B,A,cache) |> wait # Refilling twice does not accumulate
+    test_rows_match_global(B,centralize(A))
+end
 
 function p_sparse_matrix_tests(distribute)
 
@@ -534,4 +570,45 @@ function p_sparse_matrix_tests(distribute)
     B = LinearAlgebra.I-A
 
     @test isa(renumber(A),PSparseMatrix)
+
+    # consistent for non-split local matrices (CSC/CSR)
+
+    nodes_per_dir = (10,10)
+    # Rows with one layer of ghosts, in permuted (not own-first) local numbering
+    rows_ghost = uniform_partition(rank,parts_per_dir,nodes_per_dir,(true,true))
+    for T in (SparseMatrixCSC{Float64,Int},SparseMatrixCSR{0,Float64,Int},SparseMatrixCSR{1,Float64,Int32})
+        I,J,V,rows,cols = laplacian_fem(nodes_per_dir,parts_per_dir,rank)
+        A = psparse(T,I,J,V,rows,cols;split_format=false) |> fetch
+        @test eltype(partition(A)) <: T
+        test_consistent(A,partition(axes(A,2))) # Own-first rows
+        test_consistent(A,rows_ghost)           # Permuted rows
+    end
+
+    # Assembled matrix with nonzeros in its ghost rows (e.g. partial sums left by an
+    # assembly): consistent ignores them
+    I,J,V,rows,cols = laplacian_fem(nodes_per_dir,parts_per_dir,rank)
+    A = psparse(I,J,V,rows,cols;split_format=false) |> fetch
+    a_ghost = map(partition(A),partition(axes(A,1)),rows_ghost) do a,rows,rows_ghost
+        i,j,v = findnz(a)
+        i = own_to_local(rows_ghost)[local_to_own(rows)[i]]
+        ghost_rows = ghost_to_local(rows_ghost)
+        i = vcat(i,ghost_rows)
+        j = vcat(j,fill(1,length(ghost_rows)))
+        v = vcat(v,fill(1000.0,length(ghost_rows)))
+        sparse(i,j,v,local_length(rows_ghost),size(a,2))
+    end
+    A_ghost = PSparseMatrix(a_ghost,rows_ghost,partition(axes(A,2)),true)
+    test_consistent(A_ghost,partition(axes(A,2)))
+    test_consistent(A_ghost,rows_ghost)
+
+    # Same result as the split-format implementation
+    I,J,V,rows,cols = laplacian_fem(nodes_per_dir,parts_per_dir,rank)
+    A = psparse(I,J,V,rows,cols;split_format=false) |> fetch
+    I,J,V,rows,cols = laplacian_fem(nodes_per_dir,parts_per_dir,rank)
+    A_split = psparse(I,J,V,rows,cols) |> fetch
+    rows_co = partition(axes(A,2))
+    B = consistent(A,rows_co) |> fetch
+    B_split = consistent(A_split,rows_co) |> fetch
+    @test PartitionedArrays.matching_local_indices(axes(B,2),axes(B_split,2))
+    map((b,b_split) -> @test(b == b_split),partition(B),partition(B_split))
 end
