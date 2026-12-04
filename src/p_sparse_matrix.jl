@@ -707,10 +707,10 @@ function Base.copy!(a::AbstractSplitMatrix,b::AbstractSplitMatrix)
     a
 end
 function Base.copyto!(a::AbstractSplitMatrix,b::AbstractSplitMatrix)
-    copyto!(a.blocks.own_own,b.blokcs.own_own)
-    copyto!(a.blocks.own_ghost,b.blokcs.own_ghost)
-    copyto!(a.blocks.ghost_own,b.blokcs.ghost_own)
-    copyto!(a.blocks.ghost_ghost,b.blokcs.ghost_ghost)
+    copyto!(a.blocks.own_own,b.blocks.own_own)
+    copyto!(a.blocks.own_ghost,b.blocks.own_ghost)
+    copyto!(a.blocks.ghost_own,b.blocks.ghost_own)
+    copyto!(a.blocks.ghost_ghost,b.blocks.ghost_ghost)
     a
 end
 
@@ -869,13 +869,13 @@ function split_format_locally(A,rows,cols)
             own_ghost.V[n_own_ghost] = v
         elseif jp <= n_own_cols
             n_ghost_own += 1
-            ghost_own.I[n_ghost_own] = ip-n_own_cols
+            ghost_own.I[n_ghost_own] = ip-n_own_rows
             ghost_own.J[n_ghost_own] = jp
             ghost_own.V[n_ghost_own] = v
         else
             n_ghost_ghost += 1
-            ghost_ghost.I[n_ghost_ghost] = i-n_own_rows
-            ghost_ghost.J[n_ghost_ghost] = j-n_own_cols
+            ghost_ghost.I[n_ghost_ghost] = ip-n_own_rows
+            ghost_ghost.J[n_ghost_ghost] = jp-n_own_cols
             ghost_ghost.V[n_ghost_ghost] = v
         end
     end

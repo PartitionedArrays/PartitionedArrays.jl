@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- Conversion of `PSparseMatrix` to split format (`split_format`, and `psparse` with the default `split_format=true`):
+  - wrong row indices in the ghost/own block when a part has a different number of own rows and own columns (`BoundsError`, or misplaced entries);
+  - wrong indices in the ghost/ghost block for local indices that are not own-first (e.g. `PermutedLocalIndices`).
+- Typo in `copyto!` between split matrices (`FieldError`).
+
 ## [0.5.14] - 2025-09-04
 
 - Added compile-time preference to choose the algorithm used within `default_rcv_ids`.
