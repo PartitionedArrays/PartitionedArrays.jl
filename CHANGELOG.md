@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- `consistent(A::PSparseMatrix,rows;reuse)` and `consistent!(B,A,cache)` for non-split local matrices (e.g. `SparseMatrixCSC`, `SparseMatrixCSR`).
+
 ### Fixed
 
+- Type instabilities in `consistent(A::PSparseMatrix,rows)` for split matrices.
 - `consistent(A::PSparseMatrix,rows)` for split-format matrices when `rows` has ghosts in a permuted (not own-first) local numbering, e.g. `PermutedLocalIndices` (`BoundsError`).
 - Conversion of `PSparseMatrix` to split format (`split_format`, and `psparse` with the default `split_format=true`):
   - wrong row indices in the ghost/own block when a part has a different number of own rows and own columns (`BoundsError`, or misplaced entries);
