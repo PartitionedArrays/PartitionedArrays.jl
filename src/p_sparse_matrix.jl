@@ -2165,7 +2165,7 @@ function psparse_consistent_impl(
         own_to_global_row = own_to_global(rows_co)
         own_to_global_col = own_to_global(cols_fa)
         ghost_to_global_col = ghost_to_global(cols_fa)
-        nl = size(A,1)
+        nl = local_length(rows_co)
         li_to_ps_ptrs = zeros(Int32,nl+1)
         for p in 1:length(lids_snd)
             for li in lids_snd[p]
